@@ -27,6 +27,7 @@ export function UploadClassifier({
   onClearPrediction,
 }: UploadClassifierProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const lastPredictedUrlRef = useRef<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -40,52 +41,70 @@ export function UploadClassifier({
     };
   }, [previewUrl]);
 
-  const runPredictionOnUrl = async (objectUrl: string) => {
-    setIsProcessing(true);
-    try {
-      const img = await loadImageElement(objectUrl);
-      const result = await predictImage(img, MODEL_CONFIG);
-      onPrediction(result);
-
-      const evaluated = evaluatePredictionConfidence(result, confidenceThreshold);
-      await onSaveHistory({
-        thumbnailDataUrl: createThumbnailDataUrl(img),
-        label: evaluated.displayLabel,
-        isUncertain: evaluated.isUncertain,
-        confidence: result.confidence,
-        timestamp: result.timestamp,
-      });
-    } catch (err) {
-      setUploadError(
-        err instanceof Error
-          ? err.message
-          : 'Gagal memproses gambar untuk prediksi.',
-      );
-    } finally {
-      setIsProcessing(false);
-    }
-  };
-
-  // Jika pengguna memilih foto saat model masih memuat, jalankan prediksi otomatis saat model siap.
   useEffect(() => {
     if (
-      modelStatus === 'ready' &&
-      previewUrl &&
-      !prediction &&
-      !isProcessing &&
-      !uploadError
+      modelStatus !== 'ready' ||
+      !previewUrl ||
+      lastPredictedUrlRef.current === previewUrl
     ) {
-      void runPredictionOnUrl(previewUrl);
+      return;
     }
-  }, [modelStatus, previewUrl, prediction, isProcessing, uploadError]);
 
-  const handleFile = async (file: File) => {
+    let cancelled = false;
+    lastPredictedUrlRef.current = previewUrl;
+    setIsProcessing(true);
+
+    void (async () => {
+      try {
+        const img = await loadImageElement(previewUrl);
+        if (cancelled) return;
+        const result = await predictImage(img, MODEL_CONFIG);
+        if (cancelled) return;
+        onPrediction(result);
+
+        const evaluated = evaluatePredictionConfidence(result, confidenceThreshold);
+        await onSaveHistory({
+          thumbnailDataUrl: createThumbnailDataUrl(img),
+          label: evaluated.displayLabel,
+          isUncertain: evaluated.isUncertain,
+          confidence: result.confidence,
+          timestamp: result.timestamp,
+        });
+      } catch (err) {
+        if (!cancelled) {
+          lastPredictedUrlRef.current = null;
+          setUploadError(
+            err instanceof Error
+              ? err.message
+              : 'Gagal memproses gambar untuk prediksi.',
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setIsProcessing(false);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    modelStatus,
+    previewUrl,
+    confidenceThreshold,
+    onPrediction,
+    onSaveHistory,
+  ]);
+
+  const handleFile = (file: File) => {
     if (!file.type.startsWith('image/')) {
       setUploadError('File harus berupa gambar (JPG, PNG, WebP, dll).');
       return;
     }
 
     setUploadError(null);
+    lastPredictedUrlRef.current = null;
     onClearPrediction();
 
     if (previewUrl) {
@@ -94,12 +113,6 @@ export function UploadClassifier({
 
     const objectUrl = URL.createObjectURL(file);
     setPreviewUrl(objectUrl);
-
-    if (modelStatus !== 'ready') {
-      return;
-    }
-
-    await runPredictionOnUrl(objectUrl);
   };
 
   const handleInputChange = (e: ChangeEvent<HTMLInputElement>) => {

@@ -43,6 +43,7 @@ export function CameraClassifier({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const runnerRef = useRef<RealtimeRunner | null>(null);
+  const mountedRef = useRef(true);
 
   const [cameraState, setCameraState] = useState<CameraUiState>('prompt');
   const [cameraError, setCameraError] = useState<string | null>(null);
@@ -70,6 +71,10 @@ export function CameraClassifier({
 
       try {
         const stream = await requestCameraStream(mode);
+        if (!mountedRef.current) {
+          stopCameraStream(stream);
+          return;
+        }
         streamRef.current = stream;
 
         const multi = await hasMultipleCameras();
@@ -124,7 +129,9 @@ export function CameraClassifier({
   }, [cameraState, modelStatus, isPaused, onPrediction, stopAll]);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       stopAll();
     };
   }, [stopAll]);

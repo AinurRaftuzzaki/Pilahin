@@ -72,15 +72,15 @@ export function CameraClassifier({
         const stream = await requestCameraStream(mode);
         streamRef.current = stream;
 
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          await videoRef.current.play();
-        }
-
         const multi = await hasMultipleCameras();
         setCanSwitchCamera(multi);
         setIsPaused(false);
         setCameraState('active');
+
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          await videoRef.current.play();
+        }
       } catch (err) {
         const message =
           err instanceof CameraError
@@ -103,11 +103,13 @@ export function CameraClassifier({
       getVideo: () => videoRef.current,
       onPrediction: (result, currentFps) => onPrediction(result, currentFps),
       onError: (err) => {
+        stopAll();
         setCameraError(
           err instanceof Error
             ? `Inferensi gagal: ${err.message}`
             : 'Inferensi kamera gagal.',
         );
+        setCameraState('error');
       },
       minIntervalMs: 200,
       config: MODEL_CONFIG,
@@ -119,7 +121,7 @@ export function CameraClassifier({
     return () => {
       runner.stop();
     };
-  }, [cameraState, modelStatus, isPaused, onPrediction]);
+  }, [cameraState, modelStatus, isPaused, onPrediction, stopAll]);
 
   useEffect(() => {
     return () => {

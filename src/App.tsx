@@ -1,5 +1,7 @@
 import { useEffect } from 'react';
 import { CameraClassifier } from './components/CameraClassifier';
+import { HistoryPanel } from './components/HistoryPanel';
+import { InfoPage } from './components/InfoPage';
 import { ModeTabs } from './components/ModeTabs';
 import { UploadClassifier } from './components/UploadClassifier';
 import { MODEL_CONFIG } from './config/modelConfig';
@@ -10,18 +12,26 @@ export function App() {
     modelStatus,
     backend,
     errorMessage,
-    activeMode,
+    activeTab,
     latestPrediction,
     inferenceFps,
+    confidenceThreshold,
+    history,
     initializeModel,
-    setActiveMode,
+    loadHistory,
+    setActiveTab,
     setPrediction,
     clearPrediction,
+    setConfidenceThreshold,
+    saveToHistory,
+    removeHistoryItem,
+    clearAllHistory,
   } = useAppStore();
 
   useEffect(() => {
     void initializeModel();
-  }, [initializeModel]);
+    void loadHistory();
+  }, [initializeModel, loadHistory]);
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
@@ -54,43 +64,66 @@ export function App() {
           </div>
         )}
 
-        {(modelStatus === 'unavailable' || modelStatus === 'error') && (
-          <div
-            role="alert"
-            className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-3"
-          >
-            <div className="space-y-1">
-              <p className="font-semibold">Model belum tersedia</p>
-              <p className="text-amber-100/90">{errorMessage}</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => void initializeModel()}
-              className="rounded-lg bg-amber-500/20 px-3 py-1.5 font-medium text-amber-200 hover:bg-amber-500/30 transition"
+        {(modelStatus === 'unavailable' || modelStatus === 'error') &&
+          (activeTab === 'camera' || activeTab === 'upload') && (
+            <div
+              role="alert"
+              className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-3"
             >
-              Muat Ulang
-            </button>
-          </div>
-        )}
+              <div className="space-y-1">
+                <p className="font-semibold">Model belum tersedia</p>
+                <p className="text-amber-100/90">{errorMessage}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void initializeModel()}
+                className="rounded-lg bg-amber-500/20 px-3 py-1.5 font-medium text-amber-200 hover:bg-amber-500/30 transition"
+              >
+                Muat Ulang
+              </button>
+            </div>
+          )}
 
-        <ModeTabs activeMode={activeMode} onChange={setActiveMode} />
+        <ModeTabs
+          activeTab={activeTab}
+          historyCount={history.length}
+          onChange={setActiveTab}
+        />
 
-        {activeMode === 'camera' ? (
+        {activeTab === 'camera' && (
           <CameraClassifier
             modelStatus={modelStatus}
             prediction={latestPrediction}
             fps={inferenceFps}
+            confidenceThreshold={confidenceThreshold}
+            onThresholdChange={setConfidenceThreshold}
             onPrediction={setPrediction}
-            onSwitchToUpload={() => setActiveMode('upload')}
+            onSaveHistory={saveToHistory}
+            onSwitchToUpload={() => setActiveTab('upload')}
           />
-        ) : (
+        )}
+
+        {activeTab === 'upload' && (
           <UploadClassifier
             modelStatus={modelStatus}
             prediction={latestPrediction}
+            confidenceThreshold={confidenceThreshold}
+            onThresholdChange={setConfidenceThreshold}
             onPrediction={(result) => setPrediction(result, 0)}
+            onSaveHistory={saveToHistory}
             onClearPrediction={clearPrediction}
           />
         )}
+
+        {activeTab === 'history' && (
+          <HistoryPanel
+            items={history}
+            onDeleteItem={removeHistoryItem}
+            onClearAll={clearAllHistory}
+          />
+        )}
+
+        {activeTab === 'info' && <InfoPage backend={backend} />}
 
         <p className="pt-2 text-center text-xs text-slate-400">
           Semua pemrosesan terjadi di perangkat Anda. Foto tidak diunggah ke mana pun.

@@ -1,20 +1,29 @@
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { MODEL_CONFIG } from '../config/modelConfig';
+import { evaluatePredictionConfidence } from '../ml/confidence';
 import { predictImage } from '../ml/predictor';
 import type { ModelStatus, PredictionResult } from '../ml/types';
+import type { NewHistoryItem } from '../storage/historyDb';
+import { createThumbnailDataUrl } from '../storage/thumbnail';
 import { PredictionResultCard } from './PredictionResultCard';
 
 interface UploadClassifierProps {
   modelStatus: ModelStatus;
   prediction: PredictionResult | null;
+  confidenceThreshold: number;
+  onThresholdChange: (value: number) => void;
   onPrediction: (result: PredictionResult) => void;
+  onSaveHistory: (item: NewHistoryItem) => Promise<void>;
   onClearPrediction: () => void;
 }
 
 export function UploadClassifier({
   modelStatus,
   prediction,
+  confidenceThreshold,
+  onThresholdChange,
   onPrediction,
+  onSaveHistory,
   onClearPrediction,
 }: UploadClassifierProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -56,6 +65,15 @@ export function UploadClassifier({
       const img = await loadImageElement(objectUrl);
       const result = await predictImage(img, MODEL_CONFIG);
       onPrediction(result);
+
+      const evaluated = evaluatePredictionConfidence(result, confidenceThreshold);
+      await onSaveHistory({
+        thumbnailDataUrl: createThumbnailDataUrl(img),
+        label: evaluated.displayLabel,
+        isUncertain: evaluated.isUncertain,
+        confidence: result.confidence,
+        timestamp: result.timestamp,
+      });
     } catch (err) {
       setUploadError(
         err instanceof Error
@@ -180,6 +198,8 @@ export function UploadClassifier({
         <PredictionResultCard
           prediction={prediction}
           modelStatus={modelStatus}
+          confidenceThreshold={confidenceThreshold}
+          onThresholdChange={onThresholdChange}
           emptyMessage="Pilih atau ambil foto sampah untuk melihat hasil klasifikasi."
         />
       )}

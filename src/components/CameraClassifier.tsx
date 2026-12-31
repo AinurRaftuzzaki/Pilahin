@@ -9,16 +9,22 @@ import {
   type CameraFacingMode,
 } from '../camera/cameraService';
 import { MODEL_CONFIG } from '../config/modelConfig';
+import { evaluatePredictionConfidence } from '../ml/confidence';
 import { predictImage } from '../ml/predictor';
 import { RealtimeRunner } from '../ml/realtimeRunner';
 import type { ModelStatus, PredictionResult } from '../ml/types';
+import type { NewHistoryItem } from '../storage/historyDb';
+import { createThumbnailDataUrl } from '../storage/thumbnail';
 import { PredictionResultCard } from './PredictionResultCard';
 
 interface CameraClassifierProps {
   modelStatus: ModelStatus;
   prediction: PredictionResult | null;
   fps: number;
+  confidenceThreshold: number;
+  onThresholdChange: (value: number) => void;
   onPrediction: (result: PredictionResult, fps?: number) => void;
+  onSaveHistory: (item: NewHistoryItem) => Promise<void>;
   onSwitchToUpload: () => void;
 }
 
@@ -28,7 +34,10 @@ export function CameraClassifier({
   modelStatus,
   prediction,
   fps,
+  confidenceThreshold,
+  onThresholdChange,
   onPrediction,
+  onSaveHistory,
   onSwitchToUpload,
 }: CameraClassifierProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -84,7 +93,6 @@ export function CameraClassifier({
     [stopAll],
   );
 
-  // Jalankan atau hentikan loop inferensi real-time di luar siklus render React.
   useEffect(() => {
     if (cameraState !== 'active' || modelStatus !== 'ready' || isPaused) {
       runnerRef.current?.stop();
@@ -113,7 +121,6 @@ export function CameraClassifier({
     };
   }, [cameraState, modelStatus, isPaused, onPrediction]);
 
-  // Bersihkan stream kamera saat komponen dilepas.
   useEffect(() => {
     return () => {
       stopAll();
@@ -138,6 +145,15 @@ export function CameraClassifier({
     try {
       const result = await predictImage(canvas, MODEL_CONFIG);
       onPrediction(result, 0);
+
+      const evaluated = evaluatePredictionConfidence(result, confidenceThreshold);
+      await onSaveHistory({
+        thumbnailDataUrl: createThumbnailDataUrl(canvas),
+        label: evaluated.displayLabel,
+        isUncertain: evaluated.isUncertain,
+        confidence: result.confidence,
+        timestamp: result.timestamp,
+      });
     } catch (err) {
       setCameraError(
         err instanceof Error ? err.message : 'Gagal memprediksi foto.',
@@ -274,11 +290,7 @@ export function CameraClassifier({
           {cameraState === 'active' && (
             <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2 pointer-events-none">
               <span className="rounded-full bg-slate-950/75 backdrop-blur px-2.5 py-1 text-[11px] font-medium text-slate-200 border border-slate-700/70">
-                {snapshotUrl
-                  ? 'Mode Foto'
-                  : isPaused
-                    ? 'Jeda'
-                    : 'Live'}
+                {snapshotUrl ? 'Mode Foto' : isPaused ? 'Jeda' : 'Live'}
               </span>
               {!snapshotUrl && fps > 0 && (
                 <span className="rounded-full bg-slate-950/75 backdrop-blur px-2.5 py-1 text-[11px] font-mono text-emerald-300 border border-slate-700/70">
@@ -300,7 +312,7 @@ export function CameraClassifier({
                 disabled={modelStatus !== 'ready'}
                 className="flex-1 min-w-[140px] rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 transition"
               >
-                Ambil Foto
+                Ambil Foto &amp; Simpan
               </button>
               <button
                 type="button"
@@ -346,6 +358,8 @@ export function CameraClassifier({
       <PredictionResultCard
         prediction={prediction}
         modelStatus={modelStatus}
+        confidenceThreshold={confidenceThreshold}
+        onThresholdChange={onThresholdChange}
         fps={fps}
         showFps={!snapshotUrl && !isPaused}
         emptyMessage={

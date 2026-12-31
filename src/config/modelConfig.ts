@@ -18,6 +18,8 @@ export interface ModelConfig {
   readonly normalization: NormalizationMode;
   /** Ambang batas confidence default sebelum dianggap "tidak yakin". */
   readonly defaultConfidenceThreshold: number;
+  /** Akurasi yang dilaporkan pada data uji (isi sesuai hasil evaluasi model Anda, atau null jika belum diisi). */
+  readonly reportedTestAccuracy: string | null;
 }
 
 /**
@@ -34,4 +36,5 @@ export const MODEL_CONFIG: ModelConfig = {
   },
   normalization: 'minus-one-to-one',
   defaultConfidenceThreshold: 0.65,
+  reportedTestAccuracy: null,
 } as const;

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { MODEL_CONFIG } from '../config/modelConfig';
 import { getActiveBackend, initTfBackend } from '../ml/backend';
+import { clampThreshold } from '../ml/confidence';
 import { loadModel } from '../ml/modelLoader';
 import {
   ModelLoadError,
@@ -8,29 +9,48 @@ import {
   type ModelStatus,
   type PredictionResult,
 } from '../ml/types';
+import {
+  addHistoryItem,
+  clearHistory,
+  deleteHistoryItem,
+  getHistoryItems,
+  type HistoryItem,
+  type NewHistoryItem,
+} from '../storage/historyDb';
 
-export type AppMode = 'camera' | 'upload';
+export type AppTab = 'camera' | 'upload' | 'history' | 'info';
 
 interface AppState {
   modelStatus: ModelStatus;
   backend: BackendName | null;
   errorMessage: string | null;
-  activeMode: AppMode;
+  activeTab: AppTab;
   latestPrediction: PredictionResult | null;
   inferenceFps: number;
+  confidenceThreshold: number;
+  history: HistoryItem[];
+  historyLoaded: boolean;
   initializeModel: () => Promise<void>;
-  setActiveMode: (mode: AppMode) => void;
+  setActiveTab: (tab: AppTab) => void;
   setPrediction: (result: PredictionResult, fps?: number) => void;
   clearPrediction: () => void;
+  setConfidenceThreshold: (value: number) => void;
+  loadHistory: () => Promise<void>;
+  saveToHistory: (item: NewHistoryItem) => Promise<void>;
+  removeHistoryItem: (id: string) => Promise<void>;
+  clearAllHistory: () => Promise<void>;
 }
 
 export const useAppStore = create<AppState>((set, get) => ({
   modelStatus: 'idle',
   backend: null,
   errorMessage: null,
-  activeMode: 'camera',
+  activeTab: 'camera',
   latestPrediction: null,
   inferenceFps: 0,
+  confidenceThreshold: MODEL_CONFIG.defaultConfidenceThreshold,
+  history: [],
+  historyLoaded: false,
 
   initializeModel: async () => {
     const current = get().modelStatus;
@@ -72,7 +92,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
-  setActiveMode: (mode) => set({ activeMode: mode, latestPrediction: null, inferenceFps: 0 }),
+  setActiveTab: (tab) =>
+    set({ activeTab: tab, latestPrediction: null, inferenceFps: 0 }),
 
   setPrediction: (result, fps) =>
     set({
@@ -81,4 +102,43 @@ export const useAppStore = create<AppState>((set, get) => ({
     }),
 
   clearPrediction: () => set({ latestPrediction: null, inferenceFps: 0 }),
+
+  setConfidenceThreshold: (value) =>
+    set({ confidenceThreshold: clampThreshold(value) }),
+
+  loadHistory: async () => {
+    try {
+      const items = await getHistoryItems();
+      set({ history: items, historyLoaded: true });
+    } catch {
+      set({ historyLoaded: true });
+    }
+  },
+
+  saveToHistory: async (item) => {
+    try {
+      const saved = await addHistoryItem(item);
+      set({ history: [saved, ...get().history].slice(0, 50) });
+    } catch {
+      // Abaikan kegagalan penyimpanan agar tidak mengganggu inferensi utama.
+    }
+  },
+
+  removeHistoryItem: async (id) => {
+    try {
+      await deleteHistoryItem(id);
+      set({ history: get().history.filter((entry) => entry.id !== id) });
+    } catch {
+      // Abaikan error penyimpanan.
+    }
+  },
+
+  clearAllHistory: async () => {
+    try {
+      await clearHistory();
+      set({ history: [] });
+    } catch {
+      // Abaikan error penyimpanan.
+    }
+  },
 }));

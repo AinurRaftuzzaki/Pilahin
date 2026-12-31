@@ -1,12 +1,17 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { CameraClassifier } from './components/CameraClassifier';
-import { HistoryPanel } from './components/HistoryPanel';
-import { InfoPage } from './components/InfoPage';
 import { ModeTabs } from './components/ModeTabs';
 import { PwaStatusBanner } from './components/PwaStatusBanner';
 import { UploadClassifier } from './components/UploadClassifier';
 import { MODEL_CONFIG } from './config/modelConfig';
 import { useAppStore } from './store/useAppStore';
+
+const HistoryPanel = lazy(() =>
+  import('./components/HistoryPanel').then((m) => ({ default: m.HistoryPanel })),
+);
+const InfoPage = lazy(() =>
+  import('./components/InfoPage').then((m) => ({ default: m.InfoPage })),
+);
 
 export function App() {
   const {
@@ -129,19 +134,33 @@ export function App() {
         )}
 
         {activeTab === 'history' && (
-          <HistoryPanel
-            items={history}
-            onDeleteItem={removeHistoryItem}
-            onClearAll={clearAllHistory}
-          />
+          <Suspense fallback={<TabFallback />}>
+            <HistoryPanel
+              items={history}
+              onDeleteItem={removeHistoryItem}
+              onClearAll={clearAllHistory}
+            />
+          </Suspense>
         )}
 
-        {activeTab === 'info' && <InfoPage backend={backend} />}
+        {activeTab === 'info' && (
+          <Suspense fallback={<TabFallback />}>
+            <InfoPage backend={backend} />
+          </Suspense>
+        )}
 
         <p className="pt-2 text-center text-xs text-slate-400">
           Semua pemrosesan terjadi di perangkat Anda. Foto tidak diunggah ke mana pun.
         </p>
       </main>
+    </div>
+  );
+}
+
+function TabFallback() {
+  return (
+    <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-6 text-center text-xs text-slate-400">
+      Memuat tampilan...
     </div>
   );
 }

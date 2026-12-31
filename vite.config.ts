@@ -63,4 +63,15 @@ export default defineConfig({
       },
     }),
   ],
+  build: {
+    chunkSizeWarningLimit: 2000,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'react-vendor': ['react', 'react-dom', 'zustand'],
+          tfjs: ['@tensorflow/tfjs', '@tensorflow/tfjs-backend-wasm'],
+        },
+      },
+    },
+  },
 });

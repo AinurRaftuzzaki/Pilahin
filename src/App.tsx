@@ -3,6 +3,7 @@ import { CameraClassifier } from './components/CameraClassifier';
 import { HistoryPanel } from './components/HistoryPanel';
 import { InfoPage } from './components/InfoPage';
 import { ModeTabs } from './components/ModeTabs';
+import { PwaStatusBanner } from './components/PwaStatusBanner';
 import { UploadClassifier } from './components/UploadClassifier';
 import { MODEL_CONFIG } from './config/modelConfig';
 import { useAppStore } from './store/useAppStore';
@@ -35,6 +36,13 @@ export function App() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-emerald-500 focus:px-3 focus:py-2 focus:text-xs focus:font-semibold focus:text-slate-950"
+      >
+        Lewati ke konten utama
+      </a>
+
       <header className="border-b border-slate-800 px-4 py-3.5">
         <div className="mx-auto max-w-2xl flex items-center justify-between gap-4">
           <div>
@@ -54,7 +62,12 @@ export function App() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-5 space-y-4">
+      <main
+        id="main-content"
+        className="mx-auto w-full max-w-2xl flex-1 px-4 py-5 space-y-4"
+      >
+        <PwaStatusBanner />
+
         {modelStatus === 'loading' && (
           <div
             role="status"
@@ -77,7 +90,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => void initializeModel()}
-                className="rounded-lg bg-amber-500/20 px-3 py-1.5 font-medium text-amber-200 hover:bg-amber-500/30 transition"
+                className="min-h-[36px] rounded-lg bg-amber-500/20 px-3 py-1.5 font-medium text-amber-200 hover:bg-amber-500/30 transition"
               >
                 Muat Ulang
               </button>
